@@ -1,0 +1,105 @@
+---
+name: auto-skill
+description: "跨專案輕量知識庫與跨技能經驗系統。開發任務開工前自動檢索輕量 _index.json 與對應技能經驗，任務結束或用戶滿意時以 Update-First 原則更新領域手冊，並透過內建零依賴腳本強制維持雙目錄邊界、YAML Frontmatter、單檔體積預算與 0 警告索引。"
+---
+
+# Auto-Skill 治理版知識與經驗系統
+
+## 0. 優先序與全域規則邊界
+- **專案規範優先**：若當前專案的 `.agents/AGENTS.md` 或 `AGENTS.md` 另有專屬知識庫規範，以該專案文件為準；否則一律遵守本技能協議。
+- **目標定位優先**：優先讀取並維護當前專案目錄下的 `knowledge-base/` 與 `experience/`；僅當使用者明確要求記錄跨所有專案的環境心得（且專案無知識庫目錄）時，才退回本機全域 `~/.agents/`。
+
+---
+
+## 1. 開工檢索流程（讀輕量目錄，不盲開全文）
+
+### A. 跨技能經驗載入（使用非 `auto-skill` 技能時）
+1. 讀取當前專案 `experience/_index.json`（若不存在則檢查 `~/.agents/experience/_index.json`）。
+2. 比對 `entries` 中的 `skillId` 或 `aliases`，命中則讀取對應 `experience/skill-<id>.md`（同對話已讀過不重讀）。
+3. 回覆中簡要提示：`我已讀取經驗：skill-xxx.md`。
+
+### B. 知識庫檢索（首回合或話題切換時）
+1. 讀取當前專案 `knowledge-base/_index.json`（v2 輕量目錄）。
+2. 依使用者問題語意與 `title`、`summary`、`keywords`、`sections` 挑出最相關的 **1～3 份領域手冊**精讀，並在回覆提示：`我已讀取知識庫：xxx.md`。
+3. 若需精確查找報錯碼、API 參數或跨手冊關鍵字，執行專案的 `npm run search:kb -- <關鍵字>`；若專案未設定該指令，直接執行本技能內建檢索腳本：
+   ```bash
+   node "<skill-dir>/scripts/search-kb.mjs" <關鍵字1> [關鍵字2]
+   ```
+   *(註：`<skill-dir>` 為本 `SKILL.md` 所在資料夾，例如 `~/.agents/skills/auto-skill`。)*
+
+---
+
+## 2. 雙目錄嚴格邊界（根除重複與垃圾桶）
+
+| 目錄 | 唯一職責 | 單檔上限 | 嚴禁事項 |
+| :--- | :--- | :--- | :--- |
+| **`knowledge-base/*.md`** | **專案技術手冊與排障指南**（按子系統／領域歸檔） | **≤ 30 KB** | 嚴禁修一個小 Bug 就開一篇新 `.md` |
+| **`experience/skill-<id>.md`** | **純「技能操作守則（Playbook）」**，僅收錄真實存在技能 ID 的跨任務方法論 | **≤ 10 KB** | **嚴禁**把單一功能的業務修 Bug 流水帳塞進 `experience/`（尤其禁止污染 `skill-ponytail.md`、`skill-diagnosing-bugs.md`） |
+| **`knowledge-base/_archive/`** | 封存已完工的一次性計畫書（`*-plan.md`）與歷史遷移紀錄 | — | 自動排除於主 `_index.json` 外，不干擾日常檢索 |
+
+---
+
+## 3. 寫前必查、優先覆寫（Update-First）
+
+### 觸發時機
+- 任務明顯完成且沉澱出「下次能幫使用者省時間、防踩坑」的具體經驗，或使用者表達滿意時。
+- 主動一句話總結精華並詢問：「這次我們解決了 [問題]，是否要更新記錄到專案知識庫中？」
+
+### 判斷準則
+- **應該記**：可重用的架構流程與參數門檻、高成本錯誤的真實根因與修法、環境依賴／Port／編碼陷阱、使用者明確偏好與設計基準。
+- **不應記**：一次性問答、純概念科普、無可驗證事實的猜測、已被新版本淘汰的舊做法。
+
+### 寫入鐵律（必經步驟）
+1. **寫前必讀輕量 `_index.json`**：先確認對應領域手冊是否已存在。
+2. **優先原地更新與覆寫**：若領域手冊已存在，**原地更新該檔，並直接刪除／覆寫已經失效或被取代的舊作法**，避免新舊結論並存自相矛盾。
+3. **只有真正全新的獨立子系統**才新增領域檔（檔名採小寫 kebab-case，例 `cloudflare-d1-search.md`）。
+
+---
+
+## 4. 統一 YAML Frontmatter 格式
+
+所有有效 `.md` 檔頂部**必須**包含標準 YAML Frontmatter：
+
+```yaml
+# knowledge-base/*.md 必填欄位
+---
+title: 簡明領域標題
+domain: subsystem-domain
+updated: YYYY-MM-DD
+summary: 一句話描述涵蓋情境與核心規範。
+keywords: [keyword1, keyword2, keyword3]
+status: active
+---
+```
+
+```yaml
+# experience/skill-<id>.md 必填欄位
+---
+title: 技能名稱與操作守則標題
+skillId: skill-id
+aliases: [optional-alias]
+updated: YYYY-MM-DD
+summary: 一句話描述使用該技能的跨任務方法論與避坑重點。
+keywords: [skill-id, keyword1, keyword2]
+status: active
+---
+```
+
+*(若要將舊文件標記封存但暫留原位，可設 `status: archived` 或移入 `knowledge-base/_archive/`。)*
+
+---
+
+## 5. 內建索引產生器與零警告守門
+
+**嚴禁 AI 臨場手寫腳本或把全文塞進 `_index.json`，亦嚴禁手動編輯 JSON。**
+新增或修改任何 `.md` 後，必須立刻執行專案既有的 `npm run check:kb`，或直接執行本技能內建的零依賴標準腳本（支援任何前端／Python／多語言專案）：
+
+```bash
+# 重建當前工作目錄的 knowledge-base/_index.json 與 experience/_index.json
+node "<skill-dir>/scripts/update-indexes.mjs"
+
+# 嚴格檢查（0 警告才回傳 exit code 0；可加上 --root <專案路徑> 指定目標）
+node "<skill-dir>/scripts/update-indexes.mjs" --check
+```
+
+守門員會自動檢查：是否缺少 Frontmatter 或必填欄位、是否超過 30 KB / 10 KB 單檔上限、以及 `experience/` 是否出現非真實技能 ID 的違規檔名。確認 **0 警告** 後任務才算完成。
