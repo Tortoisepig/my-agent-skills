@@ -103,3 +103,25 @@ node "<skill-dir>/scripts/update-indexes.mjs" --check
 ```
 
 守門員會自動檢查：是否缺少 Frontmatter 或必填欄位、是否超過 30 KB / 10 KB 單檔上限、以及 `experience/` 是否出現非真實技能 ID 的違規檔名。確認 **0 警告** 後任務才算完成。
+
+---
+
+## 6. 舊知識庫整併流程（Legacy Cleanup SOP）
+
+當使用者要求「整理舊知識庫」、「套用新版 auto-skill 清理專案筆記」時，嚴禁憑檔名猜測或一次盲刪，必須依序執行以下 6 步（分階段建立繁體中文 Git Commit）：
+
+1. **現況盤點與防斷鏈掃描**：
+   - 先跑 `node "<skill-dir>/scripts/update-indexes.mjs" --check` 盤點現有檔數、體積、缺 Frontmatter 與違規 `experience/` 檔名。
+   - 執行 `git grep -n -E "(knowledge-base/|experience/)" -- ":(exclude)knowledge-base/*" ":(exclude)experience/*"` 列出所有被規則、腳本或技能硬引用的路徑（硬引用檔原則上保留原路徑，若改名須同步更新引用處）。
+2. **提出整併對照表給使用者拍板**：
+   - 明確列出：哪些過時計畫（`*-plan.md`）與一次性遷移紀錄移入 `knowledge-base/_archive/`（或刪除）、哪些 `experience/` 保留為純技能守則、其餘業務筆記如何按領域收斂進 `knowledge-base/`。
+3. **升級專案基礎設施（Phase 1）**：
+   - 若專案有舊版「塞入全文」的重複索引腳本（`.js`/`.ps1`/`.py`），清理冗餘腳本並改採本技能的輕量索引與搜尋方案（註冊 `update:kb` / `check:kb` / `search:kb`），同時將雙目錄邊界與 Update-First 規範補入專案 `.agents/AGENTS.md`（或 `AGENTS.md`）。
+4. **精煉技能守則與架構總覽（Phase 2）**：
+   - 將膨脹的通用技能檔（如 `skill-ponytail.md`、`skill-diagnosing-bugs.md`）抽回純方法論守則（**≤ 10 KB**），確認業務案例已妥善歸入 `knowledge-base/`。
+   - 若有超過 30 KB 的總覽文件（如 `system-architecture.md`），先完整備份至 `knowledge-base/_archive/` 再瘦身為高密度總覽（**≤ 30 KB**）並以連結指向各領域手冊。
+5. **實讀與按領域整併（Phase 3，最高紅線）**：
+   - **禁止憑檔名憑空撰寫合併內容**：合併前必須實際讀取每一份來源檔，淘汰已失效舊作法，**完整保留現行仍有效的參數、門檻、正則、錯誤碼、指令與關鍵檔案路徑**。
+   - 確認目標檔皆 ≤ 30 KB 並補齊標準 YAML Frontmatter 後，才刪除已被吸收的零散來源檔（確保 100% 檔案追蹤零遺漏）。
+6. **零警告驗證與交差（Phase 4）**：
+   - 執行 `update-indexes.mjs --check`（必為 **exit code 0、0 警告**）、`search-kb.mjs` 關鍵字實測、全專案硬引用檢查（**0 斷鏈**）與專案原建置／型別檢查（如 `tsc --noEmit`）確認無影響。
