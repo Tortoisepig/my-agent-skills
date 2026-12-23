@@ -1,20 +1,20 @@
 ---
 name: auto-skill
-description: "跨專案輕量知識庫與跨技能經驗系統。開發任務開工前自動檢索輕量 _index.json 與對應技能經驗，任務結束或用戶滿意時以 Update-First 原則更新領域手冊，並透過內建零依賴腳本強制維持雙目錄邊界、YAML Frontmatter、單檔體積預算與 0 警告索引。"
+description: "跨專案輕量知識庫與跨技能經驗系統。開發任務開工前自動檢索輕量 _index.json、跨專案檢索與對應技能經驗，任務結束或用戶滿意時以 Update-First 原則更新領域手冊，並透過內建零依賴腳本強制維持雙目錄邊界、YAML Frontmatter、單檔體積預算與 0 警告索引。"
 ---
 
 # Auto-Skill 治理版知識與經驗系統
 
 ## 0. 優先序與全域規則邊界
 - **專案規範優先**：若當前專案的 `.agents/AGENTS.md` 或 `AGENTS.md` 另有專屬知識庫規範，以該專案文件為準；否則一律遵守本技能協議。
-- **目標定位優先**：優先讀取並維護當前專案目錄下的 `knowledge-base/` 與 `experience/`；僅當使用者明確要求記錄跨所有專案的環境心得（且專案無知識庫目錄）時，才退回本機全域 `~/.agents/`。
+- **讀寫邊界**：讀取時當前專案與全域 `~/.agents/` 的 `_index.json` 都要讀；**寫入**仍優先維護當前專案目錄下的 `knowledge-base/` 與 `experience/`，僅當使用者明確要求記錄跨所有專案的環境心得（或專案無知識庫目錄）時，才寫入本機全域 `~/.agents/`。
 
 ---
 
 ## 1. 開工檢索流程（讀輕量目錄，不盲開全文）
 
 ### A. 跨技能經驗載入（使用非 `auto-skill` 技能時）
-1. 讀取當前專案 `experience/_index.json`（若不存在則檢查 `~/.agents/experience/_index.json`）。
+1. 讀取當前專案 `experience/_index.json`，並同時讀取 `~/.agents/experience/_index.json`。
 2. 比對 `entries` 中的 `skillId` 或 `aliases`，命中則讀取對應 `experience/skill-<id>.md`（同對話已讀過不重讀）。
 3. 回覆中簡要提示：`我已讀取經驗：skill-xxx.md`。
 
@@ -26,6 +26,12 @@ description: "跨專案輕量知識庫與跨技能經驗系統。開發任務開
    node "<skill-dir>/scripts/search-kb.mjs" <關鍵字1> [關鍵字2]
    ```
    *(註：`<skill-dir>` 為本 `SKILL.md` 所在資料夾，例如 `~/.agents/skills/auto-skill`。)*
+4. **跨專案檢索**：準備實作新功能、串接外部服務（Cloudflare／Supabase／Gemini API／Chrome 擴充功能等），或本專案知識庫查不到答案的難題時，提計畫前必先執行跨專案搜尋（建議中、英文關鍵字各試一組）：
+   ```bash
+   node "<skill-dir>/scripts/search-kb.mjs" --all <關鍵字1> [關鍵字2]
+   ```
+   命中其他專案的文件時，以 `read_file` 讀取原檔；套用前必須先在計畫裡列出「**相同前提／環境差異／需調整處**」，禁止直接照抄。
+   *(專案註冊表位於 `~/.agents/projects.json`，格式為 `{ "專案名": ["路徑1", "路徑2"] }`，每台電腦的路徑候選都列在同一陣列；新專案建立 `knowledge-base/` 時，請一併將專案名與本機路徑加入。)*
 
 ---
 

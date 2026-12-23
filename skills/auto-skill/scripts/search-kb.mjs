@@ -1,27 +1,45 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 let rootDir = process.cwd();
+let searchAll = false;
 const rawArgs = [];
 for (let i = 2; i < process.argv.length; i++) {
   if (process.argv[i] === '--root' && process.argv[i + 1]) {
     rootDir = path.resolve(process.argv[++i]);
+  } else if (process.argv[i] === '--all') {
+    searchAll = true;
   } else if (process.argv[i]) {
     rawArgs.push(process.argv[i]);
   }
 }
 
 if (rawArgs.length === 0) {
-  console.log('用法: node search-kb.mjs [--root <專案路徑>] <關鍵字1> [關鍵字2 ...]');
+  console.log('用法: node search-kb.mjs [--root <專案路徑>] [--all] <關鍵字1> [關鍵字2 ...]');
   process.exit(0);
 }
 
 const terms = [...new Set(rawArgs.flatMap(a => a.split(/\s+/)).map(t => t.toLowerCase()).filter(Boolean))];
 const results = [];
 
-for (const dirName of ['knowledge-base', 'experience']) {
-  const dir = path.join(rootDir, dirName);
-  if (!fs.existsSync(dir)) continue;
+function resolveRoots() {
+  if (!searchAll) return [[null, rootDir]];
+  const globalDir = path.join(os.homedir(), '.agents');
+  const regPath = path.join(globalDir, 'projects.json');
+  const reg = fs.existsSync(regPath) ? JSON.parse(fs.readFileSync(regPath, 'utf-8')) : {};
+  const list = [['global', globalDir]];
+  for (const [name, candidates] of Object.entries(reg)) {
+    const hit = Array.isArray(candidates) ? candidates.find(p => fs.existsSync(p)) : null;
+    if (hit) list.push([name, hit]);
+  }
+  return list;
+}
+
+for (const [label, currentRoot] of resolveRoots()) {
+  for (const dirName of ['knowledge-base', 'experience']) {
+    const dir = path.join(currentRoot, dirName);
+    if (!fs.existsSync(dir)) continue;
 
   let indexEntries = [];
   const idxPath = path.join(dir, '_index.json');
@@ -75,13 +93,14 @@ for (const dirName of ['knowledge-base', 'experience']) {
     if (score > 0) {
       if (matchedTerms > 1) score += matchedTerms * 8;
       results.push({
-        path: `${dirName}/${file}`,
+        path: label ? `[${label}] ${path.join(dir, file)}` : `${dirName}/${file}`,
         title: meta?.title || file,
         score,
         matchedTerms,
         snippets,
       });
     }
+  }
   }
 }
 
