@@ -103,7 +103,7 @@ function loadValidSkills(rootDir) {
   return valid;
 }
 
-function processDir(rootDir, dirName, validSkills) {
+function processDir(rootDir, dirName, validSkills, checkMode) {
   const dir = path.join(rootDir, dirName);
   if (!fs.existsSync(dir)) return { count: 0, warnings: [] };
 
@@ -167,6 +167,33 @@ function processDir(rootDir, dirName, validSkills) {
     entries.push(entry);
   }
 
+  const idxPath = path.join(dir, '_index.json');
+  let existing = null;
+  if (fs.existsSync(idxPath)) {
+    try {
+      existing = JSON.parse(stripBom(fs.readFileSync(idxPath, 'utf-8')));
+    } catch { /* treat as stale */ }
+  }
+  const isSameEntries = Boolean(
+    existing &&
+    existing.version === 2 &&
+    existing.count === entries.length &&
+    JSON.stringify(existing.entries) === JSON.stringify(entries)
+  );
+
+  if (checkMode) {
+    if (!isSameEntries) {
+      warnings.push(`[stale-index] ${dirName}/_index.json 與現行 .md 不一致，請執行 update-indexes.mjs 重建`);
+    }
+    console.log(`Checked ${dirName}/_index.json: ${entries.length} entries (read-only).`);
+    return { count: entries.length, warnings };
+  }
+
+  if (isSameEntries) {
+    console.log(`Unchanged ${dirName}/_index.json: ${entries.length} entries (skipped write).`);
+    return { count: entries.length, warnings };
+  }
+
   const out = {
     version: 2,
     generatedAt: new Date().toLocaleDateString('en-CA'),
@@ -177,7 +204,7 @@ function processDir(rootDir, dirName, validSkills) {
     /"(keywords|aliases)": \[\n([\s\S]*?)\n\s*\]/g,
     (_, k, body) => `"${k}": [${body.split('\n').map(s => s.trim()).join(' ')}]`
   ) + '\n';
-  fs.writeFileSync(path.join(dir, '_index.json'), jsonText, 'utf-8');
+  fs.writeFileSync(idxPath, jsonText, 'utf-8');
   console.log(`Updated ${dirName}/_index.json: ${entries.length} entries (${(Buffer.byteLength(jsonText) / 1024).toFixed(1)} KB).`);
   return { count: entries.length, warnings };
 }
@@ -185,8 +212,8 @@ function processDir(rootDir, dirName, validSkills) {
 const rootDir = path.resolve(getArgValue('--root') || process.cwd());
 const checkMode = process.argv.includes('--check');
 const validSkills = loadValidSkills(rootDir);
-const kbRes = processDir(rootDir, 'knowledge-base', validSkills);
-const expRes = processDir(rootDir, 'experience', validSkills);
+const kbRes = processDir(rootDir, 'knowledge-base', validSkills, checkMode);
+const expRes = processDir(rootDir, 'experience', validSkills, checkMode);
 const allWarnings = [...kbRes.warnings, ...expRes.warnings];
 
 if (allWarnings.length > 0) {
