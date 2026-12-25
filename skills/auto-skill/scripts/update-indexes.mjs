@@ -119,7 +119,7 @@ function processDir(rootDir, dirName, validSkills, checkMode) {
 
   for (const file of files) {
     const raw = fs.readFileSync(path.join(dir, file), 'utf-8');
-    const bytes = Buffer.byteLength(raw, 'utf-8');
+    const bytes = Buffer.byteLength(raw.replace(/\r\n/g, '\n'), 'utf-8');
     const { meta, body } = parseFrontmatter(raw);
 
     if (meta && (meta.status === 'archived' || meta.status === 'superseded')) {
